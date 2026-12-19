@@ -1,0 +1,69 @@
+name: Build Apple Apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build macOS app
+        run: |
+          set -o pipefail
+          xcodebuild -project BeishuBangshou.xcodeproj \
+            -target BeishuBangshou-macOS \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            build | tee macos-build.log
+          APP=build/Build/Products/Release/BeishuBangshou-macOS.app
+          test -d "$APP" || { echo "macOS app not found"; exit 1; }
+          ditto -c -k --keepParent "$APP" beishu-macos-app.zip
+
+      - name: Build iOS app (simulator, no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project BeishuBangshou.xcodeproj \
+            -target BeishuBangshou-iOS \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee ios-build.log
+          APP=build/Build/Products/Release-iphonesimulator/BeishuBangshou-iOS.app
+          test -d "$APP" || { echo "iOS app not found"; exit 1; }
+          ditto -c -k --keepParent "$APP" beishu-ios-simulator-app.zip
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: beishu-macos-app
+          path: beishu-macos-app.zip
+
+      - name: Upload iOS simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: beishu-ios-simulator-app
+          path: beishu-ios-simulator-app.zip
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            macos-build.log
+            ios-build.log
+          if-no-files-found: ignore
