@@ -1,0 +1,150 @@
+name: Release to App Store
+
+# 手动触发：等 Apple Developer 账号和 API 密钥配置好后使用
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: '要上传的平台'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - ios
+          - macos
+          - both
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    # 需要先在仓库 Settings → Secrets 配置：
+    #   ASC_KEY_ID      App Store Connect API 密钥的 Key ID（10位）
+    #   ASC_ISSUER_ID   API 密钥的 Issuer ID（UUID）
+    #   ASC_P8          .p8 私钥文件的完整内容（-----BEGIN PRIVATE KEY----- 开头）
+    if: ${{ vars.ASC_READY == 'yes' || github.event.inputs.platform != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Write App Store Connect API key
+        run: |
+          mkdir -p ~/private_keys
+          echo "${{ secrets.ASC_P8 }}" > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          chmod 600 ~/private_keys/AuthKey_*.p8
+
+      - name: Archive & Upload iOS
+        if: inputs.platform == 'ios' || inputs.platform == 'both'
+        run: |
+          KEY_ARGS="-authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
+          xcodebuild -project BeishuBangshou.xcodeproj \
+            -scheme ios \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            -archivePath build/ios.xcarchive \
+            -allowProvisioningUpdates \
+            $KEY_ARGS \
+            archive 2>&1 | tee ios-archive.log || {
+              grep -E "error:|xcodebuild: error" ios-archive.log | head -8 | while IFS= read -r line; do echo "::error::${line:0:180}"; done
+              exit 1
+            }
+          # 导出 ipa（app-store 分发方式，云签名自动创建证书与描述文件）
+          cat > export-ios.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>cloudSigning</key><true/>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/ios.xcarchive \
+            -exportOptionsPlist export-ios.plist \
+            -exportPath build/export \
+            -allowProvisioningUpdates \
+            $KEY_ARGS 2>&1 | tee ios-export.log || {
+              grep -E "error:|xcodebuild: error" ios-export.log | head -8 | while IFS= read -r line; do echo "::error::${line:0:180}"; done
+              exit 1
+            }
+          IPA=$(ls build/export/*.ipa | head -1)
+          test -n "$IPA" || { echo "::error::ipa not found"; exit 1; }
+          # 上传到 App Store Connect
+          xcrun altool --upload-app -f "$IPA" -t ios \
+            --apiKey "${{ secrets.ASC_KEY_ID }}" \
+            --apiIssuer "${{ secrets.ASC_ISSUER_ID }}" 2>&1 | tee ios-upload.log || {
+              grep -iE "error" ios-upload.log | head -8 | while IFS= read -r line; do echo "::error::${line:0:180}"; done
+              exit 1
+            }
+          echo "✅ iOS 包已上传 App Store Connect，去后台提交审核" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive & Upload macOS
+        if: inputs.platform == 'macos' || inputs.platform == 'both'
+        run: |
+          KEY_ARGS="-authenticationKeyPath $HOME/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}"
+          xcodebuild -project BeishuBangshou.xcodeproj \
+            -scheme macos \
+            -configuration Release \
+            -derivedDataPath build \
+            -archivePath build/macos.xcarchive \
+            -allowProvisioningUpdates \
+            $KEY_ARGS \
+            archive 2>&1 | tee macos-archive.log || {
+              grep -E "error:|xcodebuild: error" macos-archive.log | head -8 | while IFS= read -r line; do echo "::error::${line:0:180}"; done
+              exit 1
+            }
+          cat > export-macos.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>cloudSigning</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/macos.xcarchive \
+            -exportOptionsPlist export-macos.plist \
+            -exportPath build/export \
+            -allowProvisioningUpdates \
+            $KEY_ARGS 2>&1 | tee macos-export.log || {
+              grep -E "error:|xcodebuild: error" macos-export.log | head -8 | while IFS= read -r line; do echo "::error::${line:0:180}"; done
+              exit 1
+            }
+          PKG=$(ls build/export/*.pkg 2>/dev/null | head -1)
+          IPA=$(ls build/export/*.ipa 2>/dev/null | head -1)
+          UPLOAD_FILE="${PKG:-$IPA}"
+          test -n "$UPLOAD_FILE" || { echo "::error::no upload artifact found"; exit 1; }
+          xcrun altool --upload-app -f "$UPLOAD_FILE" -t osx \
+            --apiKey "${{ secrets.ASC_KEY_ID }}" \
+            --apiIssuer "${{ secrets.ASC_ISSUER_ID }}" 2>&1 | tee macos-upload.log || {
+              grep -iE "error" macos-upload.log | head -8 | while IFS= read -r line; do echo "::error::${line:0:180}"; done
+              exit 1
+            }
+          echo "✅ macOS 包已上传 App Store Connect" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-logs
+          path: |
+            ios-archive.log
+            ios-export.log
+            ios-upload.log
+            macos-archive.log
+            macos-export.log
+            macos-upload.log
+          if-no-files-found: ignore
