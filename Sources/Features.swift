@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import Combine
 
 // MARK: - 朗读
 
@@ -214,7 +215,7 @@ struct PomoView: View {
                 Spacer()
             }
             .navigationTitle("番茄钟")
-            .navigationBarTitleDisplayMode(.inline)
+            .navInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") {
@@ -282,7 +283,7 @@ struct MemoChallengeView: View {
                 .padding(16)
             }
             .navigationTitle("速记挑战")
-            .navigationBarTitleDisplayMode(.inline)
+            .navInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") {
@@ -419,7 +420,7 @@ struct SpeechView: View {
             }
             .padding(16)
             .navigationTitle("朗读背诵")
-            .navigationBarTitleDisplayMode(.inline)
+            .navInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { speech.stop(); dismiss() }
@@ -466,7 +467,7 @@ struct SearchView: View {
             }
             .padding(16)
             .navigationTitle("全局搜索")
-            .navigationBarTitleDisplayMode(.inline)
+            .navInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }

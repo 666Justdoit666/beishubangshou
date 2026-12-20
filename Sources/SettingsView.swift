@@ -179,7 +179,7 @@ struct SettingsView: View {
             }
             .padding(16)
             .navigationTitle("备份")
-            .navigationBarTitleDisplayMode(.inline)
+            .navInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { showBackup = false }
@@ -209,7 +209,7 @@ struct SettingsView: View {
             }
             .padding(16)
             .navigationTitle("导入备份")
-            .navigationBarTitleDisplayMode(.inline)
+            .navInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { showImportBackup = false }

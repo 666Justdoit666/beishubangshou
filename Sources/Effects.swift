@@ -148,6 +148,20 @@ struct ParticleCanvas: View {
     }
 }
 
+// MARK: - 跨平台导航修饰符
+
+extension View {
+    /// iOS 上标题内联显示；macOS 上 navigationBarTitleDisplayMode 不可用，原样返回
+    @ViewBuilder
+    func navInline() -> some View {
+        #if os(iOS)
+        self.navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
+    }
+}
+
 // MARK: - 通用卡片容器
 
 struct GlassCard<Content: View>: View {

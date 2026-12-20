@@ -58,7 +58,7 @@ struct LibraryView: View {
                 TextEditor(text: $pasteText)
                     .padding()
                     .navigationTitle("粘贴文本导入")
-                    .navigationBarTitleDisplayMode(.inline)
+                    .navInline()
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("导入") {
@@ -139,7 +139,11 @@ struct LibraryView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(card.favorite ? "⭐ " : "") + Text(card.title)
+                                if card.favorite {
+                                    Text("⭐")
+                                        .font(.footnote)
+                                }
+                                Text(card.title)
                                     .font(.footnote).fontWeight(.semibold)
                                     .lineLimit(1)
                                 Spacer()
@@ -193,9 +197,7 @@ struct LibraryView: View {
                 let name = url.deletingPathExtension().lastPathComponent
                 switch ext {
                 case "txt", "md", "markdown":
-                    let text = String(data: data, encoding: .utf8)
-                        ?? String(data: data, encoding: .gb_18030_2000_03) // 兼容 GBK
-                        ?? ""
+                    let text = decodeText(data)
                     cards = TextParser.parse(text, course: name)
                 case "docx":
                     cards = DocumentParser.cardsFrom(docxData: data, course: name)
@@ -272,7 +274,7 @@ struct CardDetailView: View {
                 .padding()
             }
             .navigationTitle("卡片详情")
-            .navigationBarTitleDisplayMode(.inline)
+            .navInline()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
@@ -281,5 +283,17 @@ struct CardDetailView: View {
             .onDisappear { speech?.stop() }
         }
         .frame(minWidth: 320, minHeight: 420)
+    }
+}
+
+// MARK: - 文本编码辅助（UTF-8 优先，GBK 兜底）
+
+extension LibraryView {
+    func decodeText(_ data: Data) -> String {
+        if let s = String(data: data, encoding: .utf8) { return s }
+        let gbk = String.Encoding(
+            rawValue: CFStringConvertEncodingToNSStringEncoding(
+                CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        return String(data: data, encoding: gbk) ?? ""
     }
 }
