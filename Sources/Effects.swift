@@ -10,33 +10,37 @@ struct AuroraBackground: View {
     private var isDark: Bool { scheme == .dark }
 
     var body: some View {
-        ZStack {
-            Rectangle()
-                .fill(LinearGradient(
-                    colors: base,
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing))
-            Circle()
-                .fill(RadialGradient(colors: [purple.opacity(0.5), .clear],
-                                     center: .center, startRadius: 0, endRadius: 320))
-                .frame(width: 640, height: 640)
-                .blur(radius: 70)
-                .offset(x: drift(-140, 90, t), y: drift(-160, 70, t))
-            Circle()
-                .fill(RadialGradient(colors: [magenta.opacity(0.45), .clear],
-                                     center: .center, startRadius: 0, endRadius: 280))
-                .frame(width: 560, height: 560)
-                .blur(radius: 70)
-                .offset(x: drift(150, -80, t), y: drift(120, -60, t))
-            Circle()
-                .fill(RadialGradient(colors: [blue.opacity(0.35), .clear],
-                                     center: .center, startRadius: 0, endRadius: 300))
-                .frame(width: 600, height: 600)
-                .blur(radius: 80)
-                .offset(x: drift(0, 40, t), y: drift(180, -120, t))
-        }
-        .onAppear { startTimer() }
-        .onDisappear { stopTimer() }
+        // 基底矩形决定布局尺寸（跟随屏幕），光晕圆全部放 overlay，
+        // 避免固定尺寸子视图把 ZStack 撑到超过屏幕宽度
+        Rectangle()
+            .fill(LinearGradient(
+                colors: base,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing))
+            .overlay {
+                ZStack {
+                    Circle()
+                        .fill(RadialGradient(colors: [purple.opacity(0.5), .clear],
+                                             center: .center, startRadius: 0, endRadius: 320))
+                        .frame(width: 640, height: 640)
+                        .blur(radius: 70)
+                        .offset(x: drift(-140, 90, t), y: drift(-160, 70, t))
+                    Circle()
+                        .fill(RadialGradient(colors: [magenta.opacity(0.45), .clear],
+                                             center: .center, startRadius: 0, endRadius: 280))
+                        .frame(width: 560, height: 560)
+                        .blur(radius: 70)
+                        .offset(x: drift(150, -80, t), y: drift(120, -60, t))
+                    Circle()
+                        .fill(RadialGradient(colors: [blue.opacity(0.35), .clear],
+                                             center: .center, startRadius: 0, endRadius: 300))
+                        .frame(width: 600, height: 600)
+                        .blur(radius: 80)
+                        .offset(x: drift(0, 40, t), y: drift(180, -120, t))
+                }
+            }
+            .onAppear { startTimer() }
+            .onDisappear { stopTimer() }
     }
 
     private var base: [Color] {

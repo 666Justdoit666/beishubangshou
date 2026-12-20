@@ -32,18 +32,17 @@ jobs:
 
       - name: Pick and boot simulator
         run: |
+          xcrun simctl list runtimes | grep -E "iOS" | while IFS= read -r line; do echo "::warning::runtime: $line"; done
           xcrun simctl list devices available
-          DEV=""
-          for NAME in "iPhone 17 Pro" "iPhone 16 Pro" "iPhone 15 Pro" "iPhone 16" "iPhone 15"; do
-            DEV=$(xcrun simctl list devices available | grep "$NAME (" | head -1 | sed -E 's/.*\(([A-F0-9-]{36})\).*/\1/')
-            if [ -n "$DEV" ]; then
-              echo "::warning::Using simulator: $NAME ($DEV)"
-              break
-            fi
-          done
-          if [ -z "$DEV" ]; then
-            DEV=$(xcrun simctl list devices available | grep -m1 "iPhone" | sed -E 's/.*\(([A-F0-9-]{36})\).*/\1/')
-            echo "::warning::Fallback simulator UDID: $DEV"
+          # 优先挑非 iOS 26 的老运行时 iPhone（对照组），找不到再用最新
+          DEV=$(xcrun simctl list devices available | awk '/-- iOS/{rt=$2" "$3} /iPhone/{if (rt !~ /26/ && !found) {found=1; print}}' | head -1 | sed -E 's/.*\(([A-F0-9-]{36})\).*/\1/')
+          if [ -n "$DEV" ]; then
+            echo "::warning::Using older-runtime iPhone: $DEV"
+          else
+            for NAME in "iPhone 17 Pro" "iPhone 16 Pro" "iPhone 15 Pro"; do
+              DEV=$(xcrun simctl list devices available | grep "$NAME (" | head -1 | sed -E 's/.*\(([A-F0-9-]{36})\).*/\1/')
+              if [ -n "$DEV" ]; then echo "::warning::Fallback simulator: $NAME ($DEV)"; break; fi
+            done
           fi
           test -n "$DEV" || { echo "::error::no iPhone simulator found"; exit 1; }
           echo "DEV=$DEV" >> "$GITHUB_ENV"
