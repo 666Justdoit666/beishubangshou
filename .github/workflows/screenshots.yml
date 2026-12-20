@@ -1,0 +1,63 @@
+name: App Store Screenshots
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+jobs:
+  screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for iOS Simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project BeishuBangshou.xcodeproj \
+            -scheme ios \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tail -20
+
+      - name: Boot simulator and capture screenshots
+        run: |
+          APP=build/Build/Products/Release-iphonesimulator/BeishuBangshou-iOS.app
+          test -d "$APP" || { echo "::error::app not found"; exit 1; }
+
+          DEV=$(xcrun simctl list devices available | grep -m1 "iPhone" | sed -E 's/.*\(([A-F0-9-]{36})\).*/\1/')
+          echo "Using simulator: $DEV"
+          xcrun simctl boot "$DEV" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl install "$DEV" "$APP"
+
+          for tab in home library review settings; do
+            xcrun simctl terminate "$DEV" cn.cjl.beishubangshou.ios 2>/dev/null || true
+            xcrun simctl launch "$DEV" cn.cjl.beishubangshou.ios -tab "$tab" -demo
+            sleep 5
+            xcrun simctl io "$DEV" screenshot "shot-$tab.png"
+          done
+
+          # 详情页与功能弹窗
+          xcrun simctl terminate "$DEV" cn.cjl.beishubangshou.ios 2>/dev/null || true
+          xcrun simctl io "$DEV" screenshot "shot-launch.png" || true
+
+          mkdir -p shots
+          mv shot-*.png shots/
+          ls -la shots/
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: beishu-ios-screenshots
+          path: shots/

@@ -279,4 +279,37 @@ final class Store: ObservableObject {
         cards.append(contentsOf: parsed)
         save()
     }
+
+    // MARK: 演示数据（CI 截图用：-demo 启动参数）
+
+    func seedDemo() {
+        guard cards.isEmpty else { return }
+        let demo: [(String, String, String)] = [
+            ("《静夜思》 唐·李白", "床前明月光，疑是地上霜。\n举头望明月，低头思故乡。", "古诗词"),
+            ("《春晓》 唐·孟浩然", "春眠不觉晓，处处闻啼鸟。\n夜来风雨声，花落知多少。", "古诗词"),
+            ("《登鹳雀楼》 唐·王之涣", "白日依山尽，黄河入海流。\n欲穷千里目，更上一层楼。", "古诗词"),
+            ("abandon", "v. 放弃；抛弃\n例句：Never abandon your dreams.\n搭配：abandon doing sth 放弃做某事", "英语词汇"),
+            ("ambition", "n. 雄心，抱负\n例句：Her ambition is to become a doctor.\n搭配：achieve one's ambition 实现抱负", "英语词汇"),
+            ("TCP 三次握手", "第一次：客户端发送 SYN 请求连接。\n第二次：服务端回应 SYN+ACK。\n第三次：客户端回复 ACK，连接建立。\n目的：确认双方收发能力正常，防止失效连接请求突然到达。", "计算机基础"),
+            ("HTTP 状态码 200/301/404/500", "200 请求成功\n301 永久重定向\n404 资源不存在\n500 服务器内部错误", "计算机基础"),
+            ("进程与线程的区别", "进程是资源分配的基本单位，拥有独立地址空间。\n线程是 CPU 调度的基本单位，共享进程资源。\n进程切换开销大，线程切换开销小。\n一个进程可包含多个线程。", "计算机基础"),
+        ]
+        cards = demo.map { StudyCard(title: $0.0, content: $0.1, course: $0.2) }
+        // 一部分卡片标记复习状态，让"复习"页有内容
+        for i in stride(from: 0, to: cards.count, by: 2) {
+            cards[i].reviewStage = 1
+            cards[i].lastReview = Date().addingTimeInterval(-1900) // 已到期
+        }
+        xp = 132
+        streak = 5
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        let cal = Calendar.current
+        for off in 1..<6 {
+            records.append(DailyRecord(date: f.string(from: cal.date(byAdding: .day, value: -off, to: Date()) ?? Date()),
+                                       studied: Int.random(in: 2...8), reviewed: Int.random(in: 3...9)))
+        }
+        lastActiveDay = todayKey
+        save()
+    }
 }

@@ -10,7 +10,12 @@ struct BeishuApp: App {
             RootView()
                 .environmentObject(store)
                 .preferredColorScheme(store.colorScheme)
-                .onAppear { store.load() }
+                .onAppear {
+                    store.load()
+                    if ProcessInfo.processInfo.arguments.contains("-demo") {
+                        store.seedDemo()
+                    }
+                }
                 .onChange(of: scenePhase) { phase in
                     if phase == .background || phase == .inactive {
                         store.save()
@@ -23,7 +28,15 @@ struct BeishuApp: App {
 /// 根视图：iOS 用 TabView，macOS 用侧边栏导航
 struct RootView: View {
     @EnvironmentObject private var store: Store
-    @State private var tab: TabKind = .home
+    @State private var tab: TabKind = {
+        // CI 截图支持：launch 参数 -tab library / review / settings
+        let args = ProcessInfo.processInfo.arguments
+        if let idx = args.firstIndex(of: "-tab"), idx + 1 < args.count,
+           let t = TabKind(rawValue: args[idx + 1]) {
+            return t
+        }
+        return .home
+    }()
 
     var body: some View {
         ZStack {
