@@ -30,30 +30,47 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tail -20
 
-      - name: Boot simulator and capture screenshots
+      - name: Pick and boot simulator
+        run: |
+          xcrun simctl list devices available
+          DEV=""
+          for NAME in "iPhone 17 Pro" "iPhone 16 Pro" "iPhone 15 Pro" "iPhone 16" "iPhone 15"; do
+            DEV=$(xcrun simctl list devices available | grep "$NAME (" | head -1 | sed -E 's/.*\(([A-F0-9-]{36})\).*/\1/')
+            if [ -n "$DEV" ]; then
+              echo "::warning::Using simulator: $NAME ($DEV)"
+              break
+            fi
+          done
+          if [ -z "$DEV" ]; then
+            DEV=$(xcrun simctl list devices available | grep -m1 "iPhone" | sed -E 's/.*\(([A-F0-9-]{36})\).*/\1/')
+            echo "::warning::Fallback simulator UDID: $DEV"
+          fi
+          test -n "$DEV" || { echo "::error::no iPhone simulator found"; exit 1; }
+          echo "DEV=$DEV" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEV" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEV" -b
+
+      - name: Install and capture screenshots
         run: |
           APP=build/Build/Products/Release-iphonesimulator/BeishuBangshou-iOS.app
           test -d "$APP" || { echo "::error::app not found"; exit 1; }
-
-          DEV=$(xcrun simctl list devices available | grep -m1 "iPhone" | sed -E 's/.*\(([A-F0-9-]{36})\).*/\1/')
-          echo "Using simulator: $DEV"
-          xcrun simctl boot "$DEV" 2>/dev/null || true
-          xcrun simctl bootstatus "$DEV" -b
+          DEV="$DEV"
           xcrun simctl install "$DEV" "$APP"
 
           for tab in home library review settings; do
             xcrun simctl terminate "$DEV" cn.cjl.beishubangshou.ios 2>/dev/null || true
             xcrun simctl launch "$DEV" cn.cjl.beishubangshou.ios -tab "$tab" -demo
-            sleep 5
+            sleep 8
             xcrun simctl io "$DEV" screenshot "shot-$tab.png"
           done
 
-          # 详情页与功能弹窗
-          xcrun simctl terminate "$DEV" cn.cjl.beishubangshou.ios 2>/dev/null || true
-          xcrun simctl io "$DEV" screenshot "shot-launch.png" || true
-
           mkdir -p shots
           mv shot-*.png shots/
+          for f in shots/shot-*.png; do
+            W=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
+            H=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')
+            echo "::warning::screenshot $f = ${W}x${H}"
+          done
           ls -la shots/
 
       - name: Upload screenshots
