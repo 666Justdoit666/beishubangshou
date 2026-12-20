@@ -61,3 +61,17 @@ targets:
         CFBundleName: 背书帮手
         NSHighResolutionCapable: true
         NSHumanReadableCopyright: "cjl · 由 WorkBuddy 制作与维护"
+
+schemes:
+  macos:
+    build:
+      targets:
+        BeishuBangshou-macOS: all
+    run:
+      config: Release
+  ios:
+    build:
+      targets:
+        BeishuBangshou-iOS: all
+    run:
+      config: Release

@@ -50,7 +50,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project BeishuBangshou.xcodeproj \
-            -target BeishuBangshou-macOS \
+            -scheme macos \
             -configuration Release \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
@@ -81,7 +81,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project BeishuBangshou.xcodeproj \
-            -target BeishuBangshou-iOS \
+            -scheme ios \
             -configuration Release \
             -sdk iphonesimulator \
             -derivedDataPath build \
