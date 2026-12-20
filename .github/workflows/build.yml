@@ -59,6 +59,12 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             grep -E "error:|BUILD FAILED|xcodebuild: error" macos-build.log | head -40 >> "$GITHUB_STEP_SUMMARY" || tail -60 macos-build.log >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
+            echo "## macOS 构建失败（完整尾部日志）" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -30 macos-build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E "error:|xcodebuild: error|BUILD FAILED" macos-build.log | head -8 | while IFS= read -r line; do echo "::error::${line:0:180}"; done
+            tail -5 macos-build.log | while IFS= read -r line; do echo "::error::[tail] ${line:0:180}"; done
             exit 1
           }
           APP=build/Build/Products/Release/BeishuBangshou-macOS.app
