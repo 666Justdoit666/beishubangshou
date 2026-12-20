@@ -48,6 +48,8 @@ jobs:
           echo "DEV=$DEV" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEV" 2>/dev/null || true
           xcrun simctl bootstatus "$DEV" -b
+          # 截图统一用黑暗模式（App 默认跟随系统外观）
+          xcrun simctl ui "$DEV" appearance dark
 
       - name: Install and capture screenshots
         run: |
