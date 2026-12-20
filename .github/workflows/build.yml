@@ -8,16 +8,43 @@ on:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Environment info
+        run: |
+          {
+            echo "## 环境"
+            echo '```'
+            sw_vers
+            xcodebuild -version
+            which xcodegen || echo "xcodegen not in PATH"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          brew install xcodegen 2>&1 | tail -5
+          echo "xcodegen $(xcodegen --version 2>&1)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate Xcode project
-        run: xcodegen generate
+        run: |
+          set -o pipefail
+          xcodegen generate 2>&1 | tee xcodegen.log || {
+            echo "## xcodegen 失败日志" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat xcodegen.log >> "$GITHUB_STEP_SUMMARY" || true
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          {
+            echo "## 生成的工程"
+            echo '```'
+            ls -d *.xcodeproj
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build macOS app
         run: |
@@ -27,9 +54,21 @@ jobs:
             -configuration Release \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
-            build | tee macos-build.log
+            build 2>&1 | tee macos-build.log || {
+            echo "## macOS 构建失败（错误摘要）" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E "error:|BUILD FAILED|xcodebuild: error" macos-build.log | head -40 >> "$GITHUB_STEP_SUMMARY" || tail -60 macos-build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
           APP=build/Build/Products/Release/BeishuBangshou-macOS.app
-          test -d "$APP" || { echo "macOS app not found"; exit 1; }
+          test -d "$APP" || { echo "macOS app not found" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          {
+            echo "## macOS 构建结果"
+            echo '```'
+            ls "$APP/Contents/MacOS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           ditto -c -k --keepParent "$APP" beishu-macos-app.zip
 
       - name: Build iOS app (simulator, no signing)
@@ -41,9 +80,15 @@ jobs:
             -sdk iphonesimulator \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            build | tee ios-build.log
+            build 2>&1 | tee ios-build.log || {
+            echo "## iOS 构建失败（错误摘要）" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E "error:|BUILD FAILED|xcodebuild: error" ios-build.log | head -40 >> "$GITHUB_STEP_SUMMARY" || tail -60 ios-build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
           APP=build/Build/Products/Release-iphonesimulator/BeishuBangshou-iOS.app
-          test -d "$APP" || { echo "iOS app not found"; exit 1; }
+          test -d "$APP" || { echo "iOS app not found" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
           ditto -c -k --keepParent "$APP" beishu-ios-simulator-app.zip
 
       - name: Upload macOS app
@@ -66,4 +111,5 @@ jobs:
           path: |
             macos-build.log
             ios-build.log
+            xcodegen.log
           if-no-files-found: ignore
